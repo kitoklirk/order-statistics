@@ -2,62 +2,57 @@
 
 namespace Database\Seeders;
 
-use App\Models\CompletedOrders;
-use Illuminate\Database\Seeder;
+use App\Models\CompletedOrder;
+use App\Models\User;
 use Carbon\Carbon;
+use Illuminate\Database\Seeder;
 
 class OrdersTableSeeder extends Seeder
 {
     public function run(): void
     {
-        $userId = 1;
-        CompletedOrders::truncate();
+        $userId = auth()->check() ? auth()->id() : 1;
+        CompletedOrder::truncate();
+
+        $now = Carbon::now();
 
         for ($day = 0; $day < 7; $day++) {
-            $date = Carbon::now()->subDays($day);
+            $date = $now->copy()->subDays($day);
 
-            $ordersCount = rand(1, 5);
-
-            for ($i = 0; $i < $ordersCount; $i++) {
-                CompletedOrders::create([
-                    'provider_id' => $userId,
-                    'service_id' => rand(1, 5),
-                    'total_time' => (string) rand(1, 8) . '.' . rand(0, 99),
-                    'earnings' => (string) rand(1000, 5000) . '.' . rand(0, 99),
-                    'status' => 'confirmed',
-                    'created_at' => $date,
-                    'updated_at' => $date,
-                ]);
-            }
+            CompletedOrder::factory()
+                ->count(rand(1, 5))
+                ->confirmed()
+                ->forUser($userId)
+                ->forDate($date)
+                ->create();
         }
 
         $otherStatuses = ['created', 'payed', 'started', 'finished'];
         for ($i = 0; $i < 10; $i++) {
-            CompletedOrders::create([
-                'provider_id' => $userId,
-                'service_id' => rand(1, 5),
-                'total_time' => (string) rand(1, 8) . '.' . rand(0, 99),
-                'earnings' => (string) rand(1000, 5000) . '.' . rand(0, 99),
-                'status' => $otherStatuses[array_rand($otherStatuses)],
-                'created_at' => Carbon::now()->subDays(rand(7, 30)),
-                'updated_at' => Carbon::now()->subDays(rand(7, 30)),
-            ]);
+            CompletedOrder::factory()
+                ->state([
+                    'status' => $otherStatuses[array_rand($otherStatuses)],
+                ])
+                ->forUser($userId)
+                ->create([
+                    'created_at' => $now->copy()->subDays(rand(7, 30)),
+                    'updated_at' => $now->copy()->subDays(rand(7, 30)),
+                ]);
         }
 
-        for ($i = 0; $i < 15; $i++) {
-            CompletedOrders::create([
+        CompletedOrder::factory()
+            ->count(15)
+            ->confirmed()
+            ->state([
                 'provider_id' => rand(2, 5),
-                'service_id' => rand(1, 5),
-                'total_time' => (string) rand(1, 8) . '.' . rand(0, 99),
-                'earnings' => (string) rand(1000, 5000) . '.' . rand(0, 99),
-                'status' => 'confirmed',
-                'created_at' => Carbon::now()->subDays(rand(0, 6)),
-                'updated_at' => Carbon::now()->subDays(rand(0, 6)),
+            ])
+            ->create([
+                'created_at' => $now->copy()->subDays(rand(0, 6)),
+                'updated_at' => $now->copy()->subDays(rand(0, 6)),
             ]);
-        }
 
         $this->command->info('Completed orders table seeded successfully!');
-        $this->command->info('Total confirmed orders for user 1: ' .
-            CompletedOrders::where('provider_id', 1)->where('status', 'confirmed')->count());
+        $this->command->info('Total confirmed orders for user '.$userId.': '.
+            CompletedOrder::where('provider_id', $userId)->where('status', 'confirmed')->count());
     }
 }

@@ -2,43 +2,56 @@
 
 namespace Database\Factories;
 
+use App\Models\CompletedOrder;
 use Illuminate\Database\Eloquent\Factories\Factory;
-use Illuminate\Support\Facades\Hash;
-use Illuminate\Support\Str;
 
-/**
- * @extends \Illuminate\Database\Eloquent\Factories\Factory<\App\Models\User>
- */
-class UserFactory extends Factory
+class CompletedOrderFactory extends Factory
 {
-    /**
-     * The current password being used by the factory.
-     */
-    protected static ?string $password;
+    protected $model = CompletedOrder::class;
 
-    /**
-     * Define the model's default state.
-     *
-     * @return array<string, mixed>
-     */
     public function definition(): array
     {
         return [
-            'name' => fake()->name(),
-            'email' => fake()->unique()->safeEmail(),
-            'email_verified_at' => now(),
-            'password' => static::$password ??= Hash::make('password'),
-            'remember_token' => Str::random(10),
+            'provider_id' => $this->faker->numberBetween(1, 5),
+            'service_id' => $this->faker->numberBetween(1, 5),
+            'total_time' => $this->faker->randomFloat(2, 1, 8),
+            'earnings' => $this->faker->randomFloat(2, 1000, 5000),
+            'status' => $this->faker->randomElement([
+                'created', 'payed', 'started', 'finished', 'confirmed', 'closed', 'canceled',
+            ]),
+            'created_at' => $this->faker->dateTimeBetween('-30 days', 'now'),
+            'updated_at' => function (array $attributes) {
+                return $attributes['created_at'];
+            },
         ];
     }
 
-    /**
-     * Indicate that the model's email address should be unverified.
-     */
-    public function unverified(): static
+    public function confirmed(): self
     {
-        return $this->state(fn (array $attributes) => [
-            'email_verified_at' => null,
+        return $this->state([
+            'status' => 'confirmed',
+        ]);
+    }
+
+    public function forUser(int $userId): self
+    {
+        return $this->state([
+            'provider_id' => $userId,
+        ]);
+    }
+
+    public function forDate($date): self
+    {
+        return $this->state([
+            'created_at' => $date,
+            'updated_at' => $date,
+        ]);
+    }
+
+    public function recent(): self
+    {
+        return $this->state([
+            'created_at' => $this->faker->dateTimeBetween('-7 days', 'now'),
         ]);
     }
 }

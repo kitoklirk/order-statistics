@@ -2,86 +2,108 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\CompletedOrders;
+use App\Models\CompletedOrder;
 use Carbon\Carbon;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 
-class CompletedOrdersController extends Controller
+class CompletedOrderController extends Controller
 {
     public function index()
     {
-        return view('Completed');
+        return view('completed');
     }
 
-    public function getCompleted(Request $request)
+    public function getCompletedData(Request $request): JsonResponse
     {
-        $userId = auth()->id();
-        $sevenDaysAgo = Carbon::now()->subDays(6)->startOfDay();
+        try {
+            $userId = auth()->id();
 
-        if (!$userId) {
-            $userId = 1;
-        }
-
-        $Completed = CompletedOrders::where('provider_id', $userId)
-            ->where('status', 'confirmed')
-            ->where('created_at', '>=', $sevenDaysAgo)
-            ->select([
-                DB::raw('DATE(created_at) as date'),
-                DB::raw('SUM(CAST(earnings AS DECIMAL(10, 2))) as total_earnings'),
-                DB::raw('SUM(CAST(total_time AS DECIMAL(10, 2))) as total_hours'),
-                DB::raw('COUNT(*) as orders_count')
-            ])
-            ->groupBy('date')
-            ->orderBy('date', 'DESC')
-            ->get()
-            ->keyBy('date');
-
-        $result = [];
-        $totalEarnings = 0;
-        $totalHours = 0;
-        $totalOrders = 0;
-
-        for ($i = 6; $i >= 0; $i--) {
-            $date = Carbon::now()->subDays($i)->format('Y-m-d');
-            $dateFormatted = Carbon::now()->subDays($i)->format('d.m.Y');
-
-            $stat = $Completed->get($date);
-
-            //данные для отображения
-            if (!$stat) {
-                $dayData = [
-                    'date' => $date,
-                    'date_formatted' => $dateFormatted,
-                    'total_earnings' => rand(1000, 5000) + (rand(0, 99) / 100),
-                    'total_hours' => rand(1, 8) + (rand(0, 99) / 100),
-                    'orders_count' => rand(1, 5)
-                ];
-            } else {
-                $dayData = [
-                    'date' => $date,
-                    'date_formatted' => $dateFormatted,
-                    'total_earnings' => $stat ? floatval($stat->total_earnings) : 0,
-                    'total_hours' => $stat ? floatval($stat->total_hours) : 0,
-                    'orders_count' => $stat ? $stat->orders_count : 0
-                ];
+            if (!$userId) {
+                return response()->json([
+                    'error' => 'User not authenticated',
+                ], 401);
             }
 
-            $totalEarnings += $dayData['total_earnings'];
-            $totalHours += $dayData['total_hours'];
-            $totalOrders += $dayData['orders_count'];
+            $sevenDaysAgo = Carbon::now()->subDays(6)->startOfDay();
+            $now = Carbon::now();
 
-            $result[] = $dayData;
+            $completedOrders = CompletedOrder::where('provider_id', $userId)
+                ->where('status', 'confirmed')
+                ->where('created_at', '>=', $sevenDaysAgo)
+                ->select([
+                    DB::raw('DATE(created_at) as date'),
+                    DB::raw('SUM(earnings) as total_earnings'),
+                    DB::raw('SUM(total_time) as total_hours'),
+                    DB::raw('COUNT(*) as orders_count'),
+                ])
+                ->groupBy('date')
+                ->orderBy('date', 'DESC')
+                ->get()
+                ->keyBy('date');
+
+            $result = [];
+            $totalEarnings = 0;
+            $totalHours = 0;
+            $totalOrders = 0;
+            $hasData = false;
+
+            for ($i = 6; $i >= 0; $i--) {
+                $currentDate = $now->copy()->subDays($i);
+                $date = $currentDate->format('Y-m-d');
+                $dateFormatted = $currentDate->format('d.m.Y');
+
+                $stat = $completedOrders->get($date);
+
+                if ($stat) {
+                    $dayData = [
+                        'date' => $date,
+                        'date_formatted' => $dateFormatted,
+                        'total_earnings' => floatval($stat->total_earnings),
+                        'total_hours' => floatval($stat->total_hours),
+                        'orders_count' => $stat->orders_count,
+                    ];
+
+                    $totalEarnings += $dayData['total_earnings'];
+                    $totalHours += $dayData['total_hours'];
+                    $totalOrders += $dayData['orders_count'];
+                    $hasData = true;
+                } else {
+                    $dayData = [
+                        'date' => $date,
+                        'date_formatted' => $dateFormatted,
+                        'total_earnings' => 0,
+                        'total_hours' => 0,
+                        'orders_count' => 0,
+                    ];
+                }
+
+                $result[] = $dayData;
+            }
+
+            $response = [
+                'statistics' => $result,
+                'summary' => [
+                    'total_earnings' => round($totalEarnings, 2),
+                    'total_hours' => round($totalHours, 2),
+                    'total_orders' => $totalOrders,
+                ],
+                'user_id' => $userId,
+                'has_data' => $hasData,
+                'message' => $hasData ? null : 'No confirmed orders found for the last 7 days',
+            ];
+
+            return response()->json($response);
+
+        } catch (\Exception $e) {
+            Log::error('Error fetching completed orders data: ' . $e->getMessage());
+
+            return response()->json([
+                'error' => 'Failed to load statistics',
+                'message' => 'An error occurred while loading the data'
+            ], 500);
         }
-
-        return response()->json([
-            'statistics' => $result,
-            'summary' => [
-                'total_earnings' => $totalEarnings,
-                'total_hours' => $totalHours,
-                'total_orders' => $totalOrders
-            ],
-            'user_id' => $userId
-        ]);
     }
 }

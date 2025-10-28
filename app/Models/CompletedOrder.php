@@ -5,9 +5,10 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 
-class CompletedOrders extends Model
+class CompletedOrder extends Model
 {
     use HasFactory;
+
     protected $table = 'completed_orders';
 
     protected $fillable = [
@@ -19,8 +20,9 @@ class CompletedOrders extends Model
     ];
 
     protected $casts = [
+        'total_time' => 'decimal:2',
+        'earnings' => 'decimal:2',
         'created_at' => 'datetime',
         'updated_at' => 'datetime',
     ];
-
 }
