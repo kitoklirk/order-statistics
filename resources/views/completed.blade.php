@@ -22,6 +22,10 @@
                 <strong>Ошибка:</strong> <span id="error-message"></span>
             </div>
 
+            <div id="no-data-alert" class="alert alert-warning d-none">
+                <strong>Информация:</strong> Нет данных о подтвержденных заказах за последние 7 дней
+            </div>
+
             <div class="row mb-4">
                 <div class="col-md-4">
                     <div class="card text-white bg-primary">
@@ -102,6 +106,15 @@
                 })
                 .then(data => {
                     console.log('Data received:', data);
+
+                    if (data.error) {
+                        throw new Error(data.error);
+                    }
+
+                    if (!data.has_data) {
+                        document.getElementById('no-data-alert').classList.remove('d-none');
+                    }
+
                     updateSummary(data.summary);
                     updateTable(data.statistics);
                     updateChart(data.statistics);
@@ -109,7 +122,6 @@
                 .catch(error => {
                     console.error('Error loading statistics:', error);
                     showError('Не удалось загрузить данные: ' + error.message);
-                    showDemoData();
                 });
         }
 
@@ -148,7 +160,6 @@
             const dates = statistics.map(stat => formatDate(stat.date));
             const earnings = statistics.map(stat => stat.total_earnings);
             const hours = statistics.map(stat => stat.total_hours);
-
 
             if (window.statisticsChart) {
                 window.statisticsChart.destroy();
@@ -214,43 +225,6 @@
         function showError(message) {
             document.getElementById('error-message').textContent = message;
             document.getElementById('error-alert').classList.remove('d-none');
-        }
-
-        function showDemoData() {
-            // данные для отображения
-            const demoStats = [];
-            let demoTotalEarnings = 0;
-            let demoTotalHours = 0;
-            let demoTotalOrders = 0;
-
-            for (let i = 6; i >= 0; i--) {
-                const date = new Date();
-                date.setDate(date.getDate() - i);
-
-                const earnings = Math.random() * 4000 + 1000;
-                const hours = Math.random() * 7 + 3;
-                const orders = Math.floor(Math.random() * 4) + 1;
-
-                demoStats.push({
-                    date: date.toISOString().split('T')[0],
-                    date_formatted: formatDate(date.toISOString().split('T')[0]),
-                    total_earnings: earnings,
-                    total_hours: hours,
-                    orders_count: orders
-                });
-
-                demoTotalEarnings += earnings;
-                demoTotalHours += hours;
-                demoTotalOrders += orders;
-            }
-
-            updateSummary({
-                total_earnings: demoTotalEarnings,
-                total_hours: demoTotalHours,
-                total_orders: demoTotalOrders
-            });
-            updateTable(demoStats);
-            updateChart(demoStats);
         }
 
         function formatDate(dateString) {
